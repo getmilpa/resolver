@@ -50,13 +50,16 @@ final class AttributeLoader
     /**
      * Reflect the `#[PluginMetadata]` off `$class` and build its manifest.
      *
-     * @param class-string|string $class
-     *
      * @throws InvalidManifestException When the class cannot be loaded or carries no `#[PluginMetadata]`.
      */
     public function fromClass(string $class): VersionManifest
     {
         try {
+            // Autoload once. Reflection also accepts interfaces and traits.
+            if (!class_exists($class) && !interface_exists($class, false) && !trait_exists($class, false)) {
+                throw new \ReflectionException(sprintf('Class "%s" does not exist', $class));
+            }
+
             $reflection = new \ReflectionClass($class);
         } catch (\ReflectionException $e) {
             throw InvalidManifestException::malformed($class, 'class does not exist or is not loadable.', $e);
