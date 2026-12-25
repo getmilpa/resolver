@@ -84,4 +84,44 @@ final class AttributeLoaderTest extends TestCase
         $this->expectException(InvalidManifestException::class);
         (new AttributeLoader())->fromClass('Milpa\\Resolver\\Tests\\Fixtures\\NoSuchPlugin');
     }
+
+    public function testMissingClassPreservesTheReflectionCauseAndAutoloadsOnlyOnce(): void
+    {
+        $name = __NAMESPACE__ . '\\UnregisteredPlugin';
+        $attempts = 0;
+        $loader = static function (string $class) use ($name, &$attempts): void {
+            if ($class === $name) {
+                ++$attempts;
+            }
+        };
+
+        spl_autoload_register($loader);
+        try {
+            (new AttributeLoader())->fromClass($name);
+            self::fail('An unknown class must be rejected.');
+        } catch (InvalidManifestException $error) {
+            self::assertStringContainsString($name, $error->getMessage());
+            self::assertInstanceOf(\ReflectionException::class, $error->getPrevious());
+            self::assertSame(1, $attempts);
+        } finally {
+            spl_autoload_unregister($loader);
+        }
+    }
+
+    public function testExistingInterfacesAndTraitsAreReflectedBeforeCheckingTheAttribute(): void
+    {
+        foreach ([\Iterator::class, UnannotatedPluginTrait::class] as $name) {
+            try {
+                (new AttributeLoader())->fromClass($name);
+                self::fail('A declaration without metadata must be rejected.');
+            } catch (InvalidManifestException $error) {
+                self::assertStringContainsString('class carries no #[PluginMetadata]', $error->getMessage());
+                self::assertNull($error->getPrevious());
+            }
+        }
+    }
+}
+
+trait UnannotatedPluginTrait
+{
 }
