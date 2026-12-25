@@ -1058,4 +1058,29 @@ final class GraphResolverTest extends TestCase
         self::assertSame(ResolutionStatus::Blocked, $report->status);
         self::assertSame('MILPA_CAPABILITY_CONFLICT', $report->conflicts[0]['code']);
     }
+
+    public function testAnAvailableSuggestionSurvivesMixedManifestEntriesAndKeepsItsProvider(): void
+    {
+        $consumer = new VersionManifest('app', '1.0.0', [
+            'requires' => [null, 'store@^1'],
+        ], [
+            'suggests' => [['id' => 'audit.sink', 'fallback' => 'file']],
+        ], deprecations: ['draft' => ['id' => '']]);
+        $provider = new VersionManifest('driver', '2.0.0', [
+            'implements' => [false, 'store@1.2.0'],
+        ], [
+            'provides' => [42, ['id' => 'audit.sink', 'interface' => 'AuditSink', 'contractVersion' => '1.0.0']],
+        ]);
+
+        $report = $this->resolve(new ResolutionInput(new HostProfile('api', '1'), [$consumer, $provider], [], [], []));
+
+        self::assertSame(ResolutionStatus::Valid, $report->status);
+        self::assertSame(['driver', 'app'], array_column($report->loadOrder, 'name'));
+        self::assertSame([], $report->warnings);
+        $entry = $this->entryBy($report->resolved, 'id', 'audit.sink');
+        self::assertNotNull($entry);
+        self::assertSame('suggested', $entry['level']);
+        self::assertSame('driver@2.0.0', $entry['providedBy']);
+        self::assertSame('app@1.0.0', $entry['requiredBy']);
+    }
 }

@@ -164,4 +164,28 @@ final class GraphResolutionPhasesTest extends TestCase
         self::assertArrayNotHasKey('oneOf', $errors[1]->context);
         self::assertArrayNotHasKey('providedBy', $errors[1]->context);
     }
+
+    public function testAnUnnamedSurfaceIsIgnoredAndAnUncodedWarningCannotInheritAcceptance(): void
+    {
+        $host = new HostProfile('api', '1', acceptedRisks: [new AcceptedRisk('HTTP_SURFACE_WARNING', 'reviewed')]);
+        $input = new ResolutionInput($host, [], [], [], [], ['web'], [
+            'surfaces' => [
+                false,
+                ['surface' => '', 'requires' => ['unknown']],
+                ['surface' => 'web', 'warnings' => [['code' => '', 'message' => 'Unclassified']]],
+            ],
+        ]);
+        [$missing, $warnings, $resolved] = (new SurfaceResolver())->resolve(
+            $input,
+            CapabilityProviders::fromInput($input, new CapabilityMatcher()),
+            [],
+        );
+        self::assertSame([], $missing);
+        self::assertSame(['web'], array_column($resolved, 'id'));
+        $checked = (new ResolutionDiagnostics())->applyAcceptedRisks($warnings, $host, null);
+        self::assertCount(1, $checked);
+        self::assertSame('Unclassified', $checked[0]['message']);
+        self::assertFalse($checked[0]['accepted']);
+        self::assertNull($checked[0]['acceptedReason']);
+    }
 }
