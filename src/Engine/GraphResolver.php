@@ -20,6 +20,7 @@ use Milpa\Resolver\Input\ResolutionInput;
 use Milpa\Resolver\Manifest\ContractManifest;
 use Milpa\Resolver\Manifest\HostProfile;
 use Milpa\Resolver\Report\ResolutionReport;
+use Milpa\Resolver\Report\ResolutionStatus;
 use Milpa\Services\CapabilityMatcher;
 
 /**
@@ -71,6 +72,14 @@ final class GraphResolver implements ArchitectureResolver
     public function resolve(ResolutionInput $input): ResolutionReport
     {
         $host = $input->hostProfile;
+        $metadata = [
+            'hostProfile' => sprintf('%s@%s', $host->name, $host->version),
+            'hostMetadata' => $host->metadata,
+        ];
+        $order = $this->independentOrder($input);
+        if ($order !== null) {
+            return new ResolutionReport(ResolutionStatus::Valid, loadOrder: $order, metadata: $metadata);
+        }
 
         $declarations = new ResolutionDeclarations($input, $this->matcher);
         $providers = CapabilityProviders::fromInput($input, $this->matcher);
@@ -127,12 +136,43 @@ final class GraphResolver implements ArchitectureResolver
             legacy: $legacy,
             migrationHints: $migrationHints,
             learnLinks: $learnLinks,
-            metadata: [
-                'hostProfile' => sprintf('%s@%s', $host->name, $host->version),
-                'hostMetadata' => $host->metadata,
-            ],
+            metadata: $metadata,
             errors: $errors,
         );
+    }
+
+    /**
+     * With unique package names and no declarations, Kahn's initial FIFO is the entire
+     * result. Any work, ambiguous identity or numeric PHP array key uses the full engine.
+     *
+     * @return list<array{name: string, version: string}>|null
+     */
+    private function independentOrder(ResolutionInput $input): ?array
+    {
+        $host = $input->hostProfile;
+        if ($input->contractManifests !== [] || $input->capabilityProvisions !== [] || $input->capabilityRequirements !== []
+            || $input->activeSurfaces !== [] || $input->environment !== [] || $host->requiredCapabilities !== []
+            || $host->requiredContracts !== [] || $host->enabledSurfaces !== [] || $host->acceptedRisks !== []) {
+            return null;
+        }
+
+        $order = [];
+        $seen = [];
+        foreach ($input->versionManifests as $manifest) {
+            if ($manifest->contracts !== [] || $manifest->surfaces !== [] || $manifest->deprecations !== []
+                || is_numeric($manifest->package) || isset($seen[$manifest->package])) {
+                return null;
+            }
+            foreach ($manifest->capabilities as $items) {
+                if ($items !== []) {
+                    return null;
+                }
+            }
+            $seen[$manifest->package] = true;
+            $order[] = ['name' => $manifest->package, 'version' => $manifest->version];
+        }
+
+        return $order;
     }
 
     /**
