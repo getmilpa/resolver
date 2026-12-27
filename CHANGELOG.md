@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/getmilpa/resolver/compare/v0.7.1...v0.7.2) (2026-12-27)
+
+
+### Performance Improvements
+
+* **resolver:** add independent-graph fast path to preserve boot footprint budget ([483df89](https://github.com/getmilpa/resolver/commit/483df89cc53ed310e4978e3cc86ccf9510788142))
+
 ## [0.6.0](https://github.com/getmilpa/resolver/compare/v0.5.3...v0.6.0) (2026-08-04)
 
 
